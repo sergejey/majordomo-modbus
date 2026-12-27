@@ -166,7 +166,7 @@ class modbus extends module
 
     function propertySetHandle($object, $property, $value)
     {
-        $modbusdevices = SQLSelect("SELECT ID FROM modbusdevices WHERE LINKED_OBJECT LIKE '" . DBSafe($object) . "' AND LINKED_PROPERTY LIKE '" . DBSafe($property) . "' AND (REQUEST_TYPE IN ('FC5', 'FC6', 'FC15', 'FC16', 'FC23'))");
+        $modbusdevices = SQLSelect("SELECT ID FROM modbusdevices WHERE LINKED_OBJECT='" . DBSafe($object) . "' AND LINKED_PROPERTY='" . DBSafe($property) . "' AND (REQUEST_TYPE IN ('FC5', 'FC6', 'FC15', 'FC16'))");
         $total = count($modbusdevices);
         if ($total) {
             for ($i = 0; $i < $total; $i++) {
@@ -200,28 +200,27 @@ class modbus extends module
      */
     function poll_device($id)
     {
-        $communication_error = false;
-        $recData = null;
-
         $rec = SQLSelectOne("SELECT * FROM modbusdevices WHERE ID='" . (int)$id . "'");
-        if (!$rec['ID']) {
+        if (empty($rec['ID'])) {
             return;
         }
 
-        $rec['CHECK_LATEST'] = date('Y-m-d H:i:s');
-        $rec['CHECK_NEXT'] = date('Y-m-d H:i:s', (time() + (int)$rec['POLLPERIOD']));
-        SQLUpdate('modbusdevices', $rec);
+        // only the polling fields are written back: a full-row update would revert settings edited meanwhile
+        $upd = array('ID' => $rec['ID']);
+        $upd['CHECK_LATEST'] = date('Y-m-d H:i:s');
+        $upd['CHECK_NEXT'] = date('Y-m-d H:i:s', (time() + (int)$rec['POLLPERIOD']));
+        SQLUpdate('modbusdevices', $upd);
 
-        if (in_array($rec['REQUEST_TYPE'], array('FC5', 'FC6', 'FC15', 'FC16', 'FC23'))) {
-            $writing_request = 1;
-        } else {
-            $writing_request = 0;
-        }
+        $type = $rec['REQUEST_TYPE'];
+        $convert = $rec['RESPONSE_CONVERT'];
+        $writing_request = in_array($type, array('FC5', 'FC6', 'FC15', 'FC16'));
+        $linked = ($rec['LINKED_OBJECT'] && $rec['LINKED_PROPERTY']);
+        $multiplier = str_replace(',', '.', trim((string)$rec['MULTIPLIER']));
+        $multiplier = is_numeric($multiplier) ? (float)$multiplier : 0;
 
-        if ($rec['LINKED_OBJECT'] && $rec['LINKED_PROPERTY'] && $writing_request) {
+        if ($linked && $writing_request) {
             $rec['DATA'] = getGlobal($rec['LINKED_OBJECT'] . '.' . $rec['LINKED_PROPERTY']);
         }
-
 
         require_once dirname(__FILE__) . '/ModbusMaster.php';
         $modbus = new ModbusMaster($rec['HOST'], $rec['PROTOCOL']);
@@ -229,246 +228,193 @@ class modbus extends module
             $modbus->port = $rec['PORT'];
         }
 
-        if ($rec['REQUEST_TYPE'] == 'FC1') {
-            //FC1 Read coils
-            try {
-                $recData = $modbus->readCoils($rec['DEVICE_ID'], $rec['REQUEST_START'], $rec['REQUEST_TOTAL']);
-                if (is_array($recData)) {
-                    foreach ($recData as $k => $v)
-                        $recData[$k] = (int)$v;
-                }
-            } catch (Exception $e) {
-                // Print error information if any
-                $rec['LOG'] = date('Y-m-d H:i:s') . " FC1 Error: $modbus $e\n" . $rec['LOG'];
-                $communication_error = true;
-            }
-        } elseif ($rec['REQUEST_TYPE'] == 'FC2') {
-            //FC2 Read input discretes
-            try {
-                $recData = $modbus->readInputDiscretes($rec['DEVICE_ID'], $rec['REQUEST_START'], $rec['REQUEST_TOTAL']);
-                if (is_array($recData)) {
-                    foreach ($recData as $k => $v)
-                        $recData[$k] = (int)$v;
-                }
-            } catch (Exception $e) {
-                // Print error information if any
-                $rec['LOG'] = date('Y-m-d H:i:s') . " FC2 Error: $modbus $e\n" . $rec['LOG'];
-                $communication_error = true;
-            }
-        } elseif ($rec['REQUEST_TYPE'] == 'FC3') {
-            //FC3 Read holding registers
-            try {
+        $recData = null;
+        $result = '';
+        $communication_error = false;
+        try {
+            if ($type == 'FC1') {
+                //FC1 Read coils
+                $recData = array_map('intval', $modbus->readCoils($rec['DEVICE_ID'], $rec['REQUEST_START'], $rec['REQUEST_TOTAL']));
+            } elseif ($type == 'FC2') {
+                //FC2 Read input discretes
+                $recData = array_map('intval', $modbus->readInputDiscretes($rec['DEVICE_ID'], $rec['REQUEST_START'], $rec['REQUEST_TOTAL']));
+            } elseif ($type == 'FC3') {
+                //FC3 Read holding registers
                 $recData = $modbus->readMultipleRegisters($rec['DEVICE_ID'], $rec['REQUEST_START'], $rec['REQUEST_TOTAL']);
-            } catch (Exception $e) {
-                // Print error information if any
-                $rec['LOG'] = date('Y-m-d H:i:s') . " FC3 Error: $modbus $e\n" . $rec['LOG'];
-                $communication_error = true;
-            }
-        } elseif ($rec['REQUEST_TYPE'] == 'FC4') {
-            //FC4 Read holding input registers
-            try {
+            } elseif ($type == 'FC4') {
+                //FC4 Read input registers
                 $recData = $modbus->readMultipleInputRegisters($rec['DEVICE_ID'], $rec['REQUEST_START'], $rec['REQUEST_TOTAL']);
-            } catch (Exception $e) {
-                // Print error information if any
-                $rec['LOG'] = date('Y-m-d H:i:s') . " FC4 Error: $modbus $e\n" . $rec['LOG'];
-                $communication_error = true;
-            }
-        } elseif ($rec['REQUEST_TYPE'] == 'FC5') {
-            //FC5 Write single coil
-            if ((int)$rec['DATA']) {
-                $data_set = array(TRUE);
-            } else {
-                $data_set = array(FALSE);
-            }
-            try {
-                $modbus->writeSingleCoil($rec['DEVICE_ID'], $rec['REQUEST_START'], $data_set);
-            } catch (Exception $e) {
-                $rec['LOG'] = date('Y-m-d H:i:s') . " FC5 Error: $modbus $e\n" . $rec['LOG'];
-                $communication_error = true;
-            }
-        } elseif ($rec['REQUEST_TYPE'] == 'FC6') {
-            //FC6 Write single register
-            try {
-                // FC6 always carries exactly one 16-bit value
-                if ($rec['RESPONSE_CONVERT'] == 'r2f' || $rec['RESPONSE_CONVERT'] == 'r2fs') {
+            } elseif ($type == 'FC5') {
+                //FC5 Write single coil
+                $modbus->writeSingleCoil($rec['DEVICE_ID'], $rec['REQUEST_START'], array($this->toBool($rec['DATA'])));
+            } elseif ($type == 'FC6') {
+                //FC6 Write single register: always exactly one 16-bit value
+                if ($convert == 'r2f' || $convert == 'r2fs') {
                     throw new Exception('FC6 writes a single 16-bit register and cannot carry a REAL value, use FC16 instead');
                 }
-                $value = (float)trim((string)$rec['DATA']);
-                if ($rec['MULTIPLIER']) {
-                    $value = $value * (float)$rec['MULTIPLIER'];
-                }
-                $data_set = array((int)round($value));
-                $dataTypes = array("INT");
-                $swapregs = false;
-                $recData = $modbus->writeSingleRegister($rec['DEVICE_ID'], $rec['REQUEST_START'], $data_set, $dataTypes, $swapregs);
-            } catch (Exception $e) {
-                // Print error information if any
-                $rec['LOG'] = date('Y-m-d H:i:s') . " FC6 Error: $modbus $e\n" . $rec['LOG'];
-                $communication_error = true;
-            }
-        } elseif ($rec['REQUEST_TYPE'] == 'FC15') {
-            //FC15 Write multiple coils
-            $data_set = explode(',', $rec['DATA']);
-            foreach ($data_set as $k => $v) {
-                $v = strtolower(trim($v));
-                $data_set[$k] = !($v === '' || $v === '0' || $v === 'false' || $v === 'off');
-            }
-            try {
+                $value = $this->toRegisterValue(str_replace(',', '.', (string)$rec['DATA']), $multiplier, 'INT');
+                $modbus->writeSingleRegister($rec['DEVICE_ID'], $rec['REQUEST_START'], array($value), array('INT'), false);
+            } elseif ($type == 'FC15') {
+                //FC15 Write multiple coils
+                $data_set = array_map(array($this, 'toBool'), explode(',', (string)$rec['DATA']));
                 $modbus->writeMultipleCoils($rec['DEVICE_ID'], $rec['REQUEST_START'], $data_set);
-            } catch (Exception $e) {
-                $rec['LOG'] = date('Y-m-d H:i:s') . " FC15 Error: $modbus $e\n" . $rec['LOG'];
-                $communication_error = true;
+            } elseif ($type == 'FC16') {
+                //FC16 Write multiple registers
+                if ($convert == 'r2f' || $convert == 'r2fs') {
+                    $dataType = 'REAL';
+                } elseif (in_array($convert, array('d2i', 'd2is', 'dw2i', 'dw2is'))) {
+                    $dataType = 'DINT';
+                } else {
+                    $dataType = 'INT';
+                }
+                // "swap regs" conversions put the high word first
+                $swapregs = in_array($convert, array('r2fs', 'd2is', 'dw2is'));
+                $data_set = array();
+                $dataTypes = array();
+                foreach (explode(',', (string)$rec['DATA']) as $v) {
+                    $data_set[] = $this->toRegisterValue($v, $multiplier, $dataType);
+                    $dataTypes[] = $dataType;
+                }
+                $modbus->writeMultipleRegister($rec['DEVICE_ID'], $rec['REQUEST_START'], $data_set, $dataTypes, $swapregs);
+            } else {
+                throw new Exception('request type is not supported');
             }
 
-        } elseif ($rec['REQUEST_TYPE'] == 'FC16') {
-            //FC16 Write multiple registers
-            try {
-                $data_set = explode(',', $rec['DATA']);
-                $dataTypes = array();
-                foreach ($data_set as $k => $v) {
-                    $v = (float)trim($v);
-                    if ($rec['MULTIPLIER']) {
-                        $v = $v * (float)$rec['MULTIPLIER'];
-                    }
-                    if ($rec['RESPONSE_CONVERT'] == 'r2f') {
-                        $dataTypes[] = "REAL";
-                        $data_set[$k] = (float)$v;
-                        $swapregs = false;
-                    } elseif ($rec['RESPONSE_CONVERT'] == 'r2fs') {
-                        $dataTypes[] = "REAL";
-                        $data_set[$k] = (float)$v;
-                        $swapregs = true;
-                    } elseif ($rec['RESPONSE_CONVERT'] == 'd2i' || $rec['RESPONSE_CONVERT'] == 'dw2i') {
-                        $dataTypes[] = "DINT";
-                        $data_set[$k] = (int)round($v);
-                        $swapregs = false;
-                    } elseif ($rec['RESPONSE_CONVERT'] == 'd2is' || $rec['RESPONSE_CONVERT'] == 'dw2is') {
-                        $dataTypes[] = "DINT";
-                        $data_set[$k] = (int)round($v);
-                        $swapregs = true;
-                    } else {
-                        $data_set[$k] = (int)round($v);
-                        $dataTypes[] = "INT";
-                        $swapregs = false;
-                    }
+            if (!$writing_request) {
+                if (!is_array($recData)) {
+                    throw new Exception('no data received');
                 }
-                $recData = $modbus->writeMultipleRegister($rec['DEVICE_ID'], $rec['REQUEST_START'], $data_set, $dataTypes, $swapregs);
-            } catch (Exception $e) {
-                // Print error information if any
-                $rec['LOG'] = date('Y-m-d H:i:s') . " FC16 Error: $modbus $e\n" . $rec['LOG'];
-                $communication_error = true;
+                $rec['DATA_ORIGINAL'] = bin2hex(join(array_map('chr', $recData)));
+                $result = $this->convertResponse($recData, $convert, $multiplier);
+                if ($convert == 'hex') {
+                    $result = $rec['DATA_ORIGINAL'];
+                }
             }
-        } elseif ($rec['REQUEST_TYPE'] == 'FC23') {
-            //FC23 Read/Write multiple registers
-            //TO-DO
+        } catch (Exception $e) {
+            $this->addLog($rec, $type . ' Error: ' . $e->getMessage());
+            $communication_error = true;
         }
 
-        if (is_array($recData)) {
-            $chars = array_map("chr", $recData);
-            $bin = join($chars);
-            $rec['DATA_ORIGINAL'] = bin2hex($bin);
-        } else {
+        if ($communication_error || $writing_request) {
             $rec['DATA_ORIGINAL'] = '';
         }
-
-        if ($rec['REQUEST_TYPE'] == 'FC1' || $rec['REQUEST_TYPE'] == 'FC2' || $rec['REQUEST_TYPE'] == 'FC3' || $rec['REQUEST_TYPE'] == 'FC4' && is_array($recData)) {
-            // PROCESS RESPONSE
-
-            // 16/32-bit conversions need an even number of bytes (not the case for coils)
-            if (is_array($recData) && count($recData) % 2 && in_array($rec['RESPONSE_CONVERT'], array('r2f', 'r2fs', 'd2i', 'd2is', 'dw2i', 'dw2is', 'i2i', 'w2i'))) {
-                $rec['LOG'] = date('Y-m-d H:i:s') . " " . $rec['REQUEST_TYPE'] . " Error: selected conversion needs 16-bit registers, got " . count($recData) . " byte(s)\n" . $rec['LOG'];
-                $communication_error = true;
-                $recData = null;
-            }
-
-            if ($rec['RESPONSE_CONVERT'] == 'r2f' && is_array($recData)) {
-                //REAL to Float
-                $values = array_chunk($recData, 4);
-                $recData = array();
-                foreach ($values as $bytes) $recData[] = PhpType::bytes2float($bytes, false);
-            } elseif ($rec['RESPONSE_CONVERT'] == 'r2fs' && is_array($recData)) {
-                //REAL to Float (swap regs)
-                $values = array_chunk($recData, 4);
-                $recData = array();
-                foreach ($values as $bytes) $recData[] = PhpType::bytes2float($bytes, true);
-            } elseif ($rec['RESPONSE_CONVERT'] == 'd2i' && is_array($recData)) {
-                //DINT to integer
-                $values = array_chunk($recData, 4);
-                $recData = array();
-                foreach ($values as $bytes) $recData[] = PhpType::bytes2signedInt($bytes, false);
-            } elseif ($rec['RESPONSE_CONVERT'] == 'd2is' && is_array($recData)) {
-                //DINT to integer (swap regs)
-                $values = array_chunk($recData, 4);
-                $recData = array();
-                foreach ($values as $bytes) $recData[] = PhpType::bytes2signedInt($bytes, true);
-            } elseif ($rec['RESPONSE_CONVERT'] == 'dw2i' && is_array($recData)) {
-                //DWORD to integer
-                $values = array_chunk($recData, 4);
-                $recData = array();
-                foreach ($values as $bytes) $recData[] = PhpType::bytes2unsignedInt($bytes, false);
-            } elseif ($rec['RESPONSE_CONVERT'] == 'dw2is' && is_array($recData)) {
-                //DWORD to integer (swap regs)
-                $values = array_chunk($recData, 4);
-                $recData = array();
-                foreach ($values as $bytes) $recData[] = PhpType::bytes2unsignedInt($bytes, true);
-            } elseif ($rec['RESPONSE_CONVERT'] == 'i2i' && is_array($recData)) {
-                //INT to integer
-                $values = array_chunk($recData, 2);
-                $recData = array();
-                foreach ($values as $bytes) $recData[] = PhpType::bytes2signedInt($bytes, false);
-            } elseif ($rec['RESPONSE_CONVERT'] == 'w2i' && is_array($recData)) {
-                //WORD to integer
-                $values = array_chunk($recData, 2);
-                $recData = array();
-                foreach ($values as $bytes) $recData[] = PhpType::bytes2unsignedInt($bytes, false);
-            } elseif ($rec['RESPONSE_CONVERT'] == 's' && is_array($recData)) {
-                //String
-                $recData = array(PhpType::bytes2string($recData));
+        if (!$communication_error) {
+            if ($writing_request) {
+                $this->addLog($rec, $type . ' sent: ' . $rec['DATA']);
             } else {
-                //
-            }
-            if (is_array($recData)) {
-                $result = implode(',', $recData);
-            } else {
-                $result = '';
-            }
-            if ($result && $result != $rec['DATA']) {
-                $rec['LOG'] = date('Y-m-d H:i:s') . " " . $result . "\n" . $rec['LOG'];
-            }
-
-            $tmp = explode("\n", $rec['LOG']);
-            $total = count($tmp);
-            if ($total > 30) {
-                $tmp = array_slice($tmp, 0, 30);
-                $rec['LOG'] = implode("\n", $tmp);
-            }
-            if (strlen($rec['LOG']) > 50000) {
-                $rec['LOG'] = substr($rec['LOG'], 0, 50000);
-            }
-
-            if ($rec['MULTIPLIER'] && $rec['RESPONSE_CONVERT'] != "0" && !$writing_request) {
-                $result = round((float)$result * (float)$rec['MULTIPLIER'], 4);
-            }
-
-            if ($rec['RESPONSE_CONVERT'] == 'hex') {
-                $result = $rec['DATA_ORIGINAL'];
-            }
-
-            if (!$communication_error) {
+                if ($result !== '' && $result !== (string)$rec['DATA']) {
+                    $this->addLog($rec, $result);
+                }
                 $rec['DATA'] = $result;
             }
-
-            SQLUpdate('modbusdevices', $rec);
-
-            if ($rec['LINKED_OBJECT'] && $rec['LINKED_PROPERTY'] && !$writing_request && !$communication_error) {
-                setGlobal($rec['LINKED_OBJECT'] . '.' . $rec['LINKED_PROPERTY'], $rec['DATA'], array($this->name => '0'), $this->name);
-            }
-
-        } else {
-            SQLUpdate('modbusdevices', $rec);
         }
 
+        $upd = array('ID' => $rec['ID']);
+        foreach (array('DATA', 'DATA_ORIGINAL', 'LOG') as $field) {
+            $upd[$field] = $rec[$field];
+        }
+        SQLUpdate('modbusdevices', $upd);
 
+        if ($linked && !$writing_request && !$communication_error) {
+            setGlobal($rec['LINKED_OBJECT'] . '.' . $rec['LINKED_PROPERTY'], $rec['DATA'], array($this->name => '0'), $this->name);
+        }
+    }
+
+    /**
+     * Converts received bytes to the stored value (comma separated when there are several)
+     *
+     * @access public
+     */
+    function convertResponse($recData, $convert, $multiplier = 0)
+    {
+        $wide = array('r2f', 'r2fs', 'd2i', 'd2is', 'dw2i', 'dw2is');
+        $size = in_array($convert, $wide) ? 4 : (($convert == 'i2i' || $convert == 'w2i') ? 2 : 0);
+        if ($convert == 's') {
+            return (string)PhpType::bytes2string($recData);
+        }
+        if (!$size) {
+            // bytes array as is
+            return implode(',', $recData);
+        }
+        if (count($recData) % $size) {
+            throw new Exception('selected conversion needs ' . ($size / 2) . ' register(s) per value, got ' . count($recData) . ' byte(s)');
+        }
+        $values = array();
+        foreach (array_chunk($recData, $size) as $bytes) {
+            if ($convert == 'r2f' || $convert == 'r2fs') {
+                $value = PhpType::bytes2float($bytes, $convert == 'r2fs');
+            } elseif ($convert == 'dw2i' || $convert == 'dw2is' || $convert == 'w2i') {
+                $value = PhpType::bytes2unsignedInt($bytes, $convert == 'dw2is');
+            } else {
+                $value = PhpType::bytes2signedInt($bytes, $convert == 'd2is');
+            }
+            // the multiplier applies to every value
+            $values[] = $multiplier ? round($value * $multiplier, 4) : $value;
+        }
+        return implode(',', $values);
+    }
+
+    /**
+     * Coil state from a property value: 0, empty, "off" and "false" mean OFF
+     *
+     * @access public
+     */
+    function toBool($value)
+    {
+        $value = strtolower(trim((string)$value));
+        if (is_numeric($value)) {
+            return (float)$value != 0;
+        }
+        return !($value === '' || $value === 'false' || $value === 'off');
+    }
+
+    /**
+     * Number to write into a register; refuses values a device would get wrong
+     *
+     * @access public
+     */
+    function toRegisterValue($value, $multiplier, $dataType)
+    {
+        $value = trim((string)$value);
+        if ($value === '') {
+            throw new Exception('no value to send');
+        }
+        if (!is_numeric($value)) {
+            throw new Exception('value "' . $value . '" is not a number');
+        }
+        $value = (float)$value;
+        if ($multiplier) {
+            $value = $value * $multiplier;
+        }
+        if ($dataType == 'REAL') {
+            return $value;
+        }
+        $value = round($value);
+        // signed and unsigned values are both accepted
+        $min = ($dataType == 'DINT') ? -2147483648 : -32768;
+        $max = ($dataType == 'DINT') ? 4294967295 : 65535;
+        if ($value < $min || $value > $max) {
+            throw new Exception('value ' . $value . ' does not fit ' . ($dataType == 'DINT' ? 'two 16-bit registers' : 'a 16-bit register'));
+        }
+        return (int)$value;
+    }
+
+    /**
+     * Adds a line to the record log (newest first, 30 lines); a repeated message only gets a counter
+     *
+     * @access public
+     */
+    function addLog(&$rec, $message)
+    {
+        $message = trim(preg_replace('/\s+/', ' ', strip_tags((string)$message)));
+        $lines = ((string)$rec['LOG'] !== '') ? explode("\n", $rec['LOG']) : array();
+        $count = 1;
+        if (isset($lines[0]) && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d (.*?)(?: \(x(\d+)\))?$/', $lines[0], $m) && $m[1] === $message) {
+            $count = (empty($m[2]) ? 1 : (int)$m[2]) + 1;
+            array_shift($lines);
+        }
+        array_unshift($lines, date('Y-m-d H:i:s') . ' ' . $message . ($count > 1 ? ' (x' . $count . ')' : ''));
+        $rec['LOG'] = substr(implode("\n", array_slice($lines, 0, 30)), 0, 50000);
     }
 
     /**
@@ -543,6 +489,11 @@ class modbus extends module
      */
     function uninstall()
     {
+        // release linked properties before the table is gone
+        $links = SQLSelect("SELECT DISTINCT LINKED_OBJECT, LINKED_PROPERTY FROM modbusdevices WHERE LINKED_OBJECT!='' AND LINKED_PROPERTY!=''");
+        foreach ($links as $link) {
+            removeLinkedProperty($link['LINKED_OBJECT'], $link['LINKED_PROPERTY'], $this->name);
+        }
         SQLExec('DROP TABLE IF EXISTS modbusdevices');
         parent::uninstall();
     }
