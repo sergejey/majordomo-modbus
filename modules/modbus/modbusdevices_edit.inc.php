@@ -57,7 +57,7 @@ if ($this->mode == 'update') {
     //updating 'REQUEST_TYPE' (select)
     global $request_type;
     $rec['REQUEST_TYPE'] = $request_type;
-    if ($rec['REQUEST_TYPE'] == '') {
+    if (!preg_match('/(^|\|)' . preg_quote($rec['REQUEST_TYPE'], '/') . '=/', DEF_REQUEST_TYPE_OPTIONS)) {
         $out['ERR_REQUEST_TYPE'] = 1;
         $ok = 0;
     }
@@ -81,7 +81,9 @@ if ($this->mode == 'update') {
         $max_total = 0;
         if ($rec['REQUEST_TOTAL'] < 1) $rec['REQUEST_TOTAL'] = 1;
     }
-    if ($rec['REQUEST_TOTAL'] < 1 || ($max_total && $rec['REQUEST_TOTAL'] > $max_total)) {
+    // 32-bit types take two registers per value
+    $wide_type = in_array(gr('response_convert'), array('r2f', 'r2fs', 'd2i', 'd2is', 'dw2i', 'dw2is'));
+    if ($rec['REQUEST_TOTAL'] < 1 || ($max_total && $rec['REQUEST_TOTAL'] > $max_total) || ($max_total == 125 && $wide_type && $rec['REQUEST_TOTAL'] % 2)) {
         $out['ERR_REQUEST_TOTAL'] = 1;
         $ok = 0;
     }
@@ -92,13 +94,23 @@ if ($this->mode == 'update') {
     global $data;
     $rec['DATA'] = $data;
 
-    $rec['MULTIPLIER'] = gr('multiplier');
-    if (!$rec['MULTIPLIER']) $rec['MULTIPLIER'] = '';
+    // decimal comma is accepted, anything but a number is an error
+    $rec['MULTIPLIER'] = str_replace(',', '.', trim((string)gr('multiplier')));
+    if ($rec['MULTIPLIER'] !== '' && !is_numeric($rec['MULTIPLIER'])) {
+        $out['ERR_MULTIPLIER'] = 1;
+        $ok = 0;
+    } elseif ((float)$rec['MULTIPLIER'] == 0) {
+        $rec['MULTIPLIER'] = '';
+    }
 
     $rec['CHECK_NEXT'] = date('Y-m-d H:i:s');
     //updating 'POLLPERIOD' (int)
     global $pollperiod;
     $rec['POLLPERIOD'] = (int)$pollperiod;
+    if ($rec['POLLPERIOD'] < 0) {
+        $out['ERR_POLLPERIOD'] = 1;
+        $ok = 0;
+    }
 
     $old_linked_object = isset($rec['LINKED_OBJECT']) ? $rec['LINKED_OBJECT'] : '';
     $old_linked_property = isset($rec['LINKED_PROPERTY']) ? $rec['LINKED_PROPERTY'] : '';

@@ -72,7 +72,7 @@
             <div class="form-group ">
                 <label class="col-lg-4 control-label" for="request_total"><#LANG_REQUEST_TOTAL#>:<font color="red">*</font></label>
                 <div class="col-lg-8"><input type="text"  class="form-control [#if ERR_REQUEST_TOTAL#]alert-danger[#endif#]"  name="request_total" id="request_total" value="[#REQUEST_TOTAL#]" required="true">
-                    <div class="help-block">Coils/registers to read: FC1, FC2 up to 2000; FC3, FC4 up to 125. Write requests take the quantity from the data.</div></div>
+                    <div class="help-block">Coils/registers to read: FC1, FC2 up to 2000; FC3, FC4 up to 125. 32-bit types need an even number of registers. Write requests take the quantity from the data.</div></div>
             </div>
 
             <div class="form-group ">
@@ -89,7 +89,7 @@
             <div class="form-group">
                 <label class="col-lg-4 control-label" for="multiplier">Value multiplier:</label>
                 <div class="col-lg-8">
-                    <input type="text"  class="form-control" name="multiplier" id="multiplier" placeholder="<#LANG_NO#>" value="[#MULTIPLIER#]">
+                    <input type="text"  class="form-control [#if ERR_MULTIPLIER#]alert-danger[#endif#]" name="multiplier" id="multiplier" placeholder="<#LANG_NO#>" value="[#MULTIPLIER#]">
                     <div class="help-block">Ex: 0.001, 1000, etc. Read: device value &times; multiplier. Write: value &times; multiplier is sent to the device.</div>
                 </div>
             </div>
