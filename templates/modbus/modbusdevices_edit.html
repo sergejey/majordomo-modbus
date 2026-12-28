@@ -1,177 +1,215 @@
 <ul class="breadcrumb">
-<li> 
-<a href="?"><#LANG_HOME#></a>
-</li>
-<span class="divider">/</span>
-<li class="active">
-[#if ID=""#]
-<#LANG_NEW_RECORD#>
-[#else#]
-<#LANG_EDIT_RECORD#>
-[#endif#]
-</li>
+ <li><a href="?"><#LANG_HOME#></a></li>
+ <li class="active">[#if ID=""#]<#LANG_NEW_RECORD#>[#else#]<#LANG_EDIT_RECORD#>[#endif#]</li>
 </ul>
 
 <div class="row">
-    <div class="col-md-6">
-        <form action="?" method="post" enctype="multipart/form-data" name="frmEdit"  class="form-horizontal">
-            [#if OK#]
-            <div class="alert alert-success"><#LANG_DATA_SAVED#></div>
-            [#endif OK#]
-            [#if ERR#]
-            <div class="alert alert-danger"><#LANG_FILLOUT_REQURED#></div>
-            [#endif ERR#]
+ <div class="col-md-7">
+  <form action="?" method="post" enctype="multipart/form-data" name="frmEdit" class="form-horizontal">
+   [#if OK#]
+   <div class="alert alert-success"><#LANG_DATA_SAVED#></div>
+   [#endif OK#]
+   [#if ERR#]
+   <div class="alert alert-danger"><#LANG_FILLOUT_REQURED#></div>
+   [#endif ERR#]
 
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="title"><#LANG_TITLE#>:<font color="red">*</font></label>
-                <div class="col-lg-8"><input type="text"  class="form-control [#if ERR_TITLE#]alert-danger[#endif#]"  name="title" id="title" value="[#TITLE#]" required="true"></div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="host"><#LANG_HOSTNAME#>:<font color="red">*</font></label>
-                <div class="col-lg-8">
-                    <input type="text"  class="form-control [#if ERR_HOST#]alert-danger[#endif#]"  name="host" id="host" value="[#HOST#]" required="true">
-                    <select name="protocol" class="form-control">
-                        <option value="TCP"[#if PROTOCOL="TCP"#] selected[#endif#]>Modbus TCP</option>
-                        <option value="UDP"[#if PROTOCOL="UDP"#] selected[#endif#]>Modbus UDP</option>
-                    </select>
-                </div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="port"><#LANG_PORT#>:</label>
-                <div class="col-lg-8">
-                    <input type="text"  class="form-control [#if ERR_PORT#]alert-danger[#endif#]" placeholder="502"  name="port" id="port" value="[#PORT#]">
-                    <div class="help-block">0 - <#LANG_USE_DEFAULT#> (502)</div>
-                </div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="device_id"><#LANG_DEVICE_ID#>:<font color="red">*</font></label>
-                <div class="col-lg-8"><input type="text"  class="form-control [#if ERR_DEVICE_ID#]alert-danger[#endif#]"  name="device_id" id="device_id" value="[#DEVICE_ID#]" required="true">
-                    <div class="help-block">Unit ID (slave address), 0-255</div></div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="request_type"><#LANG_REQUEST_TYPE#>:<font color="red">*</font></label>
-                <div class="col-lg-8">
-                    <select name="request_type" id="request_type" class="form-control [#if ERR_REQUEST_TYPE#]alert-danger[#endif#]" required="true">
-                        <option value="">select</option>
-                        [#begin REQUEST_TYPE_OPTIONS#]<option value="[#VALUE#]"[#if SELECTED#] selected[#endif#]>[#TITLE#]</option>
-                        [#end REQUEST_TYPE_OPTIONS#]
-                    </select>
-                </div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="request_start"><#LANG_REQUEST_START#>:<font color="red">*</font></label>
-                <div class="col-lg-8"><input type="text"  class="form-control [#if ERR_REQUEST_START#]alert-danger[#endif#]"  name="request_start" id="request_start" value="[#REQUEST_START#]" required="true">
-                    <div class="help-block">Zero-based protocol address, 0-65535 (register 40001 = address 0)</div></div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="request_total"><#LANG_REQUEST_TOTAL#>:<font color="red">*</font></label>
-                <div class="col-lg-8"><input type="text"  class="form-control [#if ERR_REQUEST_TOTAL#]alert-danger[#endif#]"  name="request_total" id="request_total" value="[#REQUEST_TOTAL#]" required="true">
-                    <div class="help-block">Coils/registers to read: FC1, FC2 up to 2000; FC3, FC4 up to 125. 32-bit types need an even number of registers. Write requests take the quantity from the data.</div></div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="response_convert"><#LANG_RESPONSE_CONVERT#>:</label>
-                <div class="col-lg-8">
-                    <select name="response_convert" id="response_convert" class="form-control">
-                        [#begin RESPONSE_CONVERT_OPTIONS#]<option value="[#VALUE#]"[#if SELECTED#] selected[#endif#]>[#TITLE#]</option>
-                        [#end RESPONSE_CONVERT_OPTIONS#]
-                    </select>
-                    <div class="help-block">Applies to registers (FC3, FC4, FC16). 32-bit types take 2 registers per value. FC6 always writes one 16-bit value.</div>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label class="col-lg-4 control-label" for="multiplier">Value multiplier:</label>
-                <div class="col-lg-8">
-                    <input type="text"  class="form-control [#if ERR_MULTIPLIER#]alert-danger[#endif#]" name="multiplier" id="multiplier" placeholder="<#LANG_NO#>" value="[#MULTIPLIER#]">
-                    <div class="help-block">Ex: 0.001, 1000, etc. Read: device value &times; multiplier. Write: value &times; multiplier is sent to the device.</div>
-                </div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="pollperiod"><#LANG_CHECK_EVERY#> (sec):<font color="red">*</font></label>
-                <div class="col-lg-8"><input type="text"  class="form-control [#if ERR_POLLPERIOD#]alert-danger[#endif#]"  name="pollperiod" id="pollperiod" value="[#POLLPERIOD#]" required="true">
-                    <div class="help-block">0 - no periodic polling. Write requests are also sent on every change of the linked property.</div></div>
-            </div>
-
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="data"><#LANG_DATA#>:</label>
-                <div class="col-lg-8"><input type="text"  class="form-control"  name="data" id="data" value="[#DATA#]">
-                    [#if DATA_ORIGINAL!=""#]<div class="help-block">HEX: [#DATA_ORIGINAL#]</div>[#endif#]
-                    <div class="help-block">Read requests: last received value. Write requests: value to send (comma separated for FC15, FC16), taken from the linked property when it is set.</div>
-                </div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="linked_object"><#LANG_LINKED_OBJECT#>:</label>
-                <div class="col-lg-8"><input type="text"  class="form-control [#if ERR_LINKED_OBJECT#]alert-danger[#endif#]"  name="linked_object" id="linked_object" value="[#LINKED_OBJECT#]"></div>
-            </div>
-
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label" for="linked_property"><#LANG_LINKED_PROPERTY#>:</label>
-                <div class="col-lg-8"><input type="text"  class="form-control [#if ERR_LINKED_PROPERTY#]alert-danger[#endif#]"  name="linked_property" id="linked_property" value="[#LINKED_PROPERTY#]"></div>
-            </div>
-
-            [#module name="linkedobject" object_field="linked_object" property_field="linked_property" method_field="onchange_method"#]
-
-
-            [#if ID!=""#]
-
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label"><#LANG_LAST_CHECKED#>:</label>
-                <div class="col-lg-8"><p class="form-control-static">[#CHECK_LATEST#]</p></div>
-            </div>
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label"><#LANG_CHECK_NEXT#>:</label>
-                <div class="col-lg-8"><p class="form-control-static">[#CHECK_NEXT#]</p></div>
-            </div>
-
-
-            [#endif ID#]
-
-            <div class="form-group ">
-                <label class="col-lg-4 control-label">&nbsp;</label>
-                <div class="col-lg-8">
-
-                    [#if ID!=""#]
-                    <input type="submit" name="subm" value="<#LANG_SUBMIT#>" class="btn btn-default btn-primary">
-                    [#else ID#]
-                    <input type="submit" name="subm" value="<#LANG_ADD#>" class="btn btn-default btn-primary">
-                    [#endif ID#]
-                    <a href="?" class="btn btn-default "><#LANG_CANCEL#></a>
-
-                    [#if ID!=""#]
-                    &nbsp;&nbsp;&nbsp;
-                    <a href="?view_mode=edit_modbusdevices&id=&copy=[#ID#]" class="btn btn-default "><#LANG_MAKE_COPY#></a>
-                    [#endif ID#]
-
-                </div>
-            </div>
-
-            <input type="hidden" name="id" value="<#ID#>">
-            <input type="hidden" name="view_mode" value="<#VIEW_MODE#>">
-            <input type="hidden" name="edit_mode" value="<#EDIT_MODE#>">
-            <input type="hidden" name="mode" value="update">
-
-
-        </form>
-
+   <div class="form-group[#if ERR_TITLE#] has-error[#endif#]">
+    <label class="col-lg-4 control-label" for="title"><#LANG_TITLE#>:<span class="text-danger">*</span></label>
+    <div class="col-lg-8">
+     <input type="text" class="form-control" name="title" id="title" value="[#TITLE#]" required>
+     [#if ERR_TITLE#]<div class="text-danger"><#LANG_MODBUS_ERR_REQUIRED#></div>[#endif#]
     </div>
-    <div class="col-md-6">
-        [#if ID!=""#]
-        <h4><#LANG_LOG#>:</h4>
-        <div style="max-height:600px;overflow:auto;word-break:break-all;font-family:monospace;font-size:12px;">[#LOG#]</div>
-        [#endif ID#]
+   </div>
+
+   <h4><#LANG_MODBUS_GROUP_CONNECTION#></h4>
+   <div class="form-group[#if ERR_HOST#] has-error[#endif#]">
+    <label class="col-lg-4 control-label" for="host"><#LANG_HOSTNAME#>:<span class="text-danger">*</span></label>
+    <div class="col-lg-8">
+     <input type="text" class="form-control" name="host" id="host" value="[#HOST#]" placeholder="192.168.0.10" required>
+     [#if ERR_HOST#]<div class="text-danger"><#LANG_MODBUS_ERR_REQUIRED#></div>[#endif#]
     </div>
+   </div>
+   <div class="form-group">
+    <label class="col-lg-4 control-label" for="protocol"><#LANG_MODBUS_PROTOCOL#>:</label>
+    <div class="col-lg-8">
+     <select name="protocol" id="protocol" class="form-control">
+      <option value="TCP"[#if PROTOCOL="TCP"#] selected[#endif#]>Modbus TCP</option>
+      <option value="UDP"[#if PROTOCOL="UDP"#] selected[#endif#]>Modbus UDP</option>
+     </select>
+     
+    </div>
+   </div>
+   <div class="form-group[#if ERR_PORT#] has-error[#endif#]">
+    <label class="col-lg-4 control-label" for="port"><#LANG_PORT#>:</label>
+    <div class="col-lg-8">
+     <input type="number" min="0" max="65535" class="form-control" name="port" id="port" value="[#PORT#]" placeholder="502">
+     [#if ERR_PORT#]<div class="text-danger"><#LANG_MODBUS_ERR_PORT#></div>[#endif#]<div class="text-muted small" style="margin-top:5px"><#LANG_MODBUS_HINT_PORT#></div>
+    </div>
+   </div>
+   <div class="form-group[#if ERR_DEVICE_ID#] has-error[#endif#]">
+    <label class="col-lg-4 control-label" for="device_id"><#LANG_DEVICE_ID#>:<span class="text-danger">*</span></label>
+    <div class="col-lg-8">
+     <input type="number" min="0" max="255" class="form-control" name="device_id" id="device_id" value="[#DEVICE_ID#]" required>
+     [#if ERR_DEVICE_ID#]<div class="text-danger"><#LANG_MODBUS_ERR_UNIT#></div>[#endif#]<div class="text-muted small" style="margin-top:5px"><#LANG_MODBUS_HINT_UNIT#></div>
+    </div>
+   </div>
+
+   <h4><#LANG_MODBUS_GROUP_REQUEST#></h4>
+   <div class="form-group[#if ERR_REQUEST_TYPE#] has-error[#endif#]">
+    <label class="col-lg-4 control-label" for="request_type"><#LANG_REQUEST_TYPE#>:<span class="text-danger">*</span></label>
+    <div class="col-lg-8">
+     <select name="request_type" id="request_type" class="form-control" required>
+      <option value=""></option>
+      [#begin REQUEST_TYPE_OPTIONS#]<option value="[#VALUE#]"[#if SELECTED#] selected[#endif#]>[#TITLE#]</option>
+      [#end REQUEST_TYPE_OPTIONS#]
+     </select>
+     [#if ERR_REQUEST_TYPE#]<div class="text-danger"><#LANG_MODBUS_ERR_TYPE#></div>[#endif#]
+    </div>
+   </div>
+   <div class="form-group[#if ERR_REQUEST_START#] has-error[#endif#]">
+    <label class="col-lg-4 control-label" for="request_start"><#LANG_REQUEST_START#>:<span class="text-danger">*</span></label>
+    <div class="col-lg-8">
+     <input type="number" min="0" max="65535" class="form-control" name="request_start" id="request_start" value="[#REQUEST_START#]" required>
+     [#if ERR_REQUEST_START#]<div class="text-danger"><#LANG_MODBUS_ERR_START#></div>[#endif#]<div class="text-muted small" style="margin-top:5px"><#LANG_MODBUS_HINT_START#></div>
+    </div>
+   </div>
+   <div class="form-group[#if ERR_REQUEST_TOTAL#] has-error[#endif#]" id="grp_total">
+    <label class="col-lg-4 control-label" for="request_total"><#LANG_REQUEST_TOTAL#>:<span class="text-danger">*</span></label>
+    <div class="col-lg-8">
+     <input type="number" min="1" max="2000" class="form-control" name="request_total" id="request_total" value="[#REQUEST_TOTAL#]">
+     [#if ERR_REQUEST_TOTAL#]<div class="text-danger"><#LANG_MODBUS_ERR_TOTAL#></div>[#endif#]<div class="text-muted small" style="margin-top:5px"><#LANG_MODBUS_HINT_TOTAL#></div>
+    </div>
+   </div>
+   <div class="form-group" id="grp_send">
+    <label class="col-lg-4 control-label" for="data"><#LANG_MODBUS_VALUE_TO_SEND#>:</label>
+    <div class="col-lg-8">
+     <input type="text" class="form-control" name="data" id="data" value="[#DATA#]">
+     <div class="text-muted small" style="margin-top:5px"><#LANG_MODBUS_HINT_SEND#></div>
+    </div>
+   </div>
+
+   <div id="grp_value">
+   <h4><#LANG_MODBUS_GROUP_VALUE#></h4>
+   <div class="form-group">
+    <label class="col-lg-4 control-label" for="response_convert"><#LANG_RESPONSE_CONVERT#>:</label>
+    <div class="col-lg-8">
+     <select name="response_convert" id="response_convert" class="form-control">
+      [#begin RESPONSE_CONVERT_OPTIONS#]<option value="[#VALUE#]"[#if SELECTED#] selected[#endif#]>[#TITLE#]</option>
+      [#end RESPONSE_CONVERT_OPTIONS#]
+     </select>
+     <div class="text-muted small" style="margin-top:5px"><#LANG_MODBUS_HINT_CONVERT#></div>
+    </div>
+   </div>
+   <div class="form-group[#if ERR_MULTIPLIER#] has-error[#endif#]">
+    <label class="col-lg-4 control-label" for="multiplier"><#LANG_MODBUS_MULTIPLIER#>:</label>
+    <div class="col-lg-8">
+     <input type="text" inputmode="decimal" class="form-control" name="multiplier" id="multiplier" placeholder="<#LANG_NO#>" value="[#MULTIPLIER#]">
+     [#if ERR_MULTIPLIER#]<div class="text-danger"><#LANG_MODBUS_ERR_MULTIPLIER#></div>[#endif#]<div class="text-muted small" style="margin-top:5px"><#LANG_MODBUS_HINT_MULTIPLIER#></div>
+    </div>
+   </div>
+   </div>
+
+   <h4><#LANG_MODBUS_GROUP_POLLING#></h4>
+   <div class="form-group[#if ERR_POLLPERIOD#] has-error[#endif#]">
+    <label class="col-lg-4 control-label" for="pollperiod"><#LANG_CHECK_EVERY#> (<#LANG_MODBUS_SEC#>):<span class="text-danger">*</span></label>
+    <div class="col-lg-8">
+     <input type="number" min="0" class="form-control" name="pollperiod" id="pollperiod" value="[#POLLPERIOD#]" required>
+     [#if ERR_POLLPERIOD#]<div class="text-danger"><#LANG_MODBUS_ERR_PERIOD#></div>[#endif#]<div class="text-muted small" style="margin-top:5px"><#LANG_MODBUS_HINT_PERIOD#></div>
+    </div>
+   </div>
+   <div class="form-group">
+    <label class="col-lg-4 control-label" for="linked_object"><#LANG_LINKED_OBJECT#>:</label>
+    <div class="col-lg-8">
+     <input type="text" class="form-control" name="linked_object" id="linked_object" value="[#LINKED_OBJECT#]">
+     
+    </div>
+   </div>
+   <div class="form-group">
+    <label class="col-lg-4 control-label" for="linked_property"><#LANG_LINKED_PROPERTY#>:</label>
+    <div class="col-lg-8">
+     <input type="text" class="form-control" name="linked_property" id="linked_property" value="[#LINKED_PROPERTY#]">
+     
+    </div>
+   </div>
+
+   [#module name="linkedobject" object_field="linked_object" property_field="linked_property" method_field="onchange_method"#]
+
+   <div class="form-group">
+    <div class="col-lg-offset-4 col-lg-8">
+     [#if ID!=""#]
+     <input type="submit" name="subm" value="<#LANG_SUBMIT#>" class="btn btn-primary">
+     [#else ID#]
+     <input type="submit" name="subm" value="<#LANG_ADD#>" class="btn btn-primary">
+     [#endif ID#]
+     <a href="?" class="btn btn-default"><#LANG_CANCEL#></a>
+     [#if ID!=""#]
+     &nbsp;&nbsp;
+     <a href="?view_mode=edit_modbusdevices&id=&copy=[#ID#]" class="btn btn-default"><#LANG_MAKE_COPY#></a>
+     [#endif ID#]
+     <div class="text-muted small" style="margin-top:5px"><#LANG_MODBUS_HINT_SAVE#></div>
+    </div>
+   </div>
+
+   <input type="hidden" name="id" value="<#ID#>">
+   <input type="hidden" name="view_mode" value="<#VIEW_MODE#>">
+   <input type="hidden" name="edit_mode" value="<#EDIT_MODE#>">
+   <input type="hidden" name="mode" value="update">
+  </form>
+ </div>
+
+ <div class="col-md-5">
+  [#if ID!=""#]
+  <div class="panel panel-[#STATUS_CLASS#]">
+   <div class="panel-heading"><b><#LANG_MODBUS_GROUP_STATE#>: [#STATUS_TITLE#]</b></div>
+   <table class="table">
+    [#if STATUS="2"#]
+    <tr class="danger"><td><#LANG_MODBUS_LAST_ERROR#></td><td>[#LAST_ERROR#]<br>[#STATUS_NOTE#]</td></tr>
+    <tr><td><#LANG_MODBUS_ERRORS_IN_ROW#></td><td>[#ERRORS#]</td></tr>
+    [#endif STATUS#]
+    <tr><td width="45%"><#LANG_MODBUS_LAST_VALUE#></td><td style="overflow-wrap:anywhere"><b>[#DATA#]</b>[#if DATA_ORIGINAL!=""#]<div class="text-muted small">HEX: [#DATA_ORIGINAL#]</div>[#endif DATA_ORIGINAL#]</td></tr>
+    <tr><td><#LANG_LAST_CHECKED#></td><td>[#CHECK_LATEST#] <span class="text-muted">[#CHECKED_AGO#]</span></td></tr>
+    <tr><td><#LANG_MODBUS_LAST_SUCCESS#></td><td>[#LAST_SUCCESS#]</td></tr>
+    <tr><td><#LANG_CHECK_NEXT#></td><td>[#CHECK_NEXT#]</td></tr>
+    <tr><td><#LANG_MODBUS_PERIOD#></td><td>[#PERIOD_TITLE#]</td></tr>
+   </table>
+   <div class="panel-footer"><a href="?view_mode=poll_device&id=[#ID#]&back=edit" class="btn btn-default btn-sm"><i class="glyphicon glyphicon-refresh"></i> <#LANG_MODBUS_POLL_NOW#></a></div>
+  </div>
+
+  <h4><#LANG_LOG#></h4>
+  [#if LOG_ROWS#]
+  <div style="max-height:500px;overflow:auto">
+  <table class="table table-condensed small">
+   <thead><tr><th width="140"><#LANG_TIME#></th><th><#LANG_MODBUS_EVENT#></th></tr></thead>
+   <tbody>
+   [#begin LOG_ROWS#]
+   <tr[#if IS_ERROR="1"#] class="danger"[#endif#]><td style="white-space:nowrap">[#TIME#]</td><td style="overflow-wrap:anywhere">[#TEXT#]</td></tr>
+   [#end LOG_ROWS#]
+   </tbody>
+  </table>
+  </div>
+  [#else LOG_ROWS#]
+  <p class="text-muted"><#LANG_MODBUS_LOG_EMPTY#></p>
+  [#endif LOG_ROWS#]
+  [#endif ID#]
+ </div>
 </div>
 
+<script type="text/javascript">
+// show only the fields the selected request type uses
+(function () {
+ var type = document.getElementById('request_type');
+ function show(id, on) {
+  document.getElementById(id).style.display = on ? '' : 'none';
+ }
+ function update() {
+  var writing = /^FC(5|6|15|16)$/.test(type.value);
+  var coils = /^FC(1|2|5|15)$/.test(type.value);
+  show('grp_total', !writing);
+  show('grp_send', writing);
+  show('grp_value', !coils);
+  document.getElementById('request_total').required = !writing;
+ }
+ type.onchange = update;
+ update();
+})();
+</script>

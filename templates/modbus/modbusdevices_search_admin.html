@@ -1,82 +1,66 @@
-
 <!-- table modbusdevices search -->
-
-<a href="?view_mode=edit_modbusdevices" class="btn btn-default"><i class="glyphicon glyphicon-plus"></i> <#LANG_ADD_NEW_RECORD#></a>
-<br><br>
+<div style="margin-bottom:15px">
+ <a href="?view_mode=edit_modbusdevices" class="btn btn-default"><i class="glyphicon glyphicon-plus"></i> <#LANG_ADD_NEW_RECORD#></a>
+ &nbsp;
+ <div class="btn-group">
+  <a href="?" class="btn btn-default[#if ONLY_ERRORS="0"#] active[#endif#]"><#LANG_MODBUS_ALL_RECORDS#> <span class="badge">[#TOTAL#]</span></a>
+  <a href="?filter=errors" class="btn btn-default[#if ONLY_ERRORS="1"#] active[#endif#]"><#LANG_MODBUS_ONLY_ERRORS#> <span class="badge">[#TOTAL_ERRORS#]</span></a>
+ </div>
+</div>
 
 <!-- results -->
 [#if RESULT#]
 <!-- search results (list) -->
-<form action="?" method="post" name="frmList_modbusdevices" style="padding:0px">
-<table class="table table-striped">
+<div class="table-responsive">
+<table class="table table-hover">
 <thead>
 <tr>
- <th  >
- <a href="?sortby_modbusdevices=TITLE&save_qry=1"><b><#LANG_TITLE#></b></a><nobr>
- [#if SORTBY="TITLE"#](+)[#endif#]
- [#if SORTBY="TITLE DESC"#](-)[#endif#]</nobr>
+ <th width="110"><#LANG_MODBUS_STATUS#></th>
+ <th>
+  <a href="?sortby_modbusdevices=TITLE&save_qry=1"><#LANG_TITLE#></a>
+  [#if SORTBY="TITLE"#]&uarr;[#endif#][#if SORTBY="TITLE DESC"#]&darr;[#endif#]
  </th>
- <th  >
- <b><#LANG_HOSTNAME#></b>
- </th>
- <th><#LANG_REQUEST_TYPE#></th>
- <th><#LANG_REQUEST_START#></th>
- <th  >
- <b><#LANG_DATA#></b>
- </th>
+ <th><#LANG_MODBUS_REQUEST#></th>
+ <th><#LANG_VALUE#></th>
+ <th><#LANG_LINKED_PROPERTY#></th>
+ <th><#LANG_MODBUS_PERIOD#></th>
  <th><#LANG_LAST_CHECKED#></th>
-<th >&nbsp;</th>
+ <th width="130">&nbsp;</th>
 </tr>
 </thead>
 <tbody>
 [#begin RESULT#]
-<tr >
- <td
-   >
-  <b>
-   <a href="?view_mode=edit_modbusdevices&id=[#ID#]">[#TITLE#]</a>
-  </b>
- </td>
- <td
-   
-   >
-  [#if HOST!=""#]
-   [#HOST#]:[#PORT#] ([#PROTOCOL#])
-  [#else#]
-   &nbsp;
-  [#endif#]
- </td>
- <td>[#REQUEST_TYPE#]</td>
- <td>[#REQUEST_START#] ([#REQUEST_TOTAL#])</td>
+[#if NEW_GROUP="1"#]
+<tr class="active">
+ <td colspan="8"><i class="glyphicon glyphicon-hdd"></i> <b>[#HOST#][#if PORT!="0"#]:[#PORT#][#endif#]</b> &middot; Unit [#DEVICE_ID#] &middot; [#PROTOCOL#]</td>
+</tr>
+[#endif NEW_GROUP#]
+<tr>
+ <td><span class="label label-[#STATUS_CLASS#]">[#STATUS_TITLE#]</span></td>
  <td>
-  [#DATA#]&nbsp;
-  [#if DATA_ORIGINAL!="" && RESPONSE_CONVERT!="hex"#]([#DATA_ORIGINAL#])[#endif#]
+  <b><a href="?view_mode=edit_modbusdevices&id=[#ID#]">[#TITLE#]</a></b>
+  [#if STATUS="2"#]<div class="text-danger small">[#LAST_ERROR#]<br>[#STATUS_NOTE#]</div>[#endif STATUS#]
  </td>
- <td><nobr>[#CHECK_LATEST#]</nobr></td>
- <td width="130">
- 
-  [#if "<#ACTION#>"=="admin"#]
-
-   <a href="?view_mode=edit_modbusdevices&id=[#ID#]" class="btn btn-default btn-sm"  title="<#LANG_EDIT#>"><i class="glyphicon glyphicon-pencil"></i></a>
-  
-   
-    <a href="?view_mode=poll_device&id=[#ID#]" class="btn btn-default btn-sm" title="<#LANG_UPDATE#>"><i class="glyphicon glyphicon-refresh"></i></a>
- 
-    <a href="?view_mode=delete_modbusdevices&id=[#ID#]" class="btn btn-default btn-sm" onClick="return confirm('<#LANG_STRING_DELETE_CONFIRM#>')"  title="<#LANG_DELETE#>"><i class="glyphicon glyphicon-remove"></i></a>
-  
-  [#endif ACTION#]
-  
+ <td>[#TYPE_TITLE#]<div class="text-muted small"><#LANG_MODBUS_ADDRESS#> [#REQUEST_START#], &times;[#REQUEST_TOTAL#]</div></td>
+ <td style="overflow-wrap:anywhere;min-width:110px">
+  <b>[#DATA#]</b>
+  [#if SHOW_HEX="1"#]<div class="text-muted small">HEX: [#DATA_ORIGINAL#]</div>[#endif SHOW_HEX#]
+ </td>
+ <td>[#LINKED#]</td>
+ <td>[#PERIOD_TITLE#]</td>
+ <td><span title="[#CHECK_LATEST#]">[#CHECKED_AGO#]</span></td>
+ <td style="white-space:nowrap">
+  <a href="?view_mode=edit_modbusdevices&id=[#ID#]" class="btn btn-default btn-sm" title="<#LANG_EDIT#>"><i class="glyphicon glyphicon-pencil"></i></a>
+  <a href="?view_mode=poll_device&id=[#ID#]" class="btn btn-default btn-sm" title="<#LANG_MODBUS_POLL_NOW#>"><i class="glyphicon glyphicon-refresh"></i></a>
+  <a href="?view_mode=delete_modbusdevices&id=[#ID#]" class="btn btn-default btn-sm" onClick="return confirm('<#LANG_STRING_DELETE_CONFIRM#>')" title="<#LANG_DELETE#>"><i class="glyphicon glyphicon-remove"></i></a>
  </td>
 </tr>
 [#end RESULT#]
 </tbody>
 </table>
-<input type="hidden" name="data_source" value="<#DATA_SOURCE#>">
-<input type="hidden" name="view_mode" value="multiple_modbusdevices">
-</form>
+</div>
 <!-- / search results (list) -->
 [#else RESULT#]
-<div class="alert alert-info">No records found.</div>
+<div class="alert alert-info"><#LANG_MODBUS_NO_RECORDS#></div>
 [#endif RESULT#]
 <!-- / results -->
-
