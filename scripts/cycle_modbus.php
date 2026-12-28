@@ -31,7 +31,7 @@ if (!$tmp['ID'])
    exit; // no devices added -- no need to run this cycle
 }
 
-echo date("H:i:s") . " running " . basename(__FILE__) . "\n";
+echo date("H:i:s") . " " . $modbus->t('MODBUS_LOG_CYCLE_START', 'running') . " " . basename(__FILE__) . "\n";
 
 $checked_time = 0;
 while (1)
@@ -53,4 +53,4 @@ while (1)
    sleep(1);
 }
 
-DebMes("Unexpected close of cycle: " . basename(__FILE__));
+DebMes(sprintf($modbus->t('MODBUS_LOG_CYCLE_CLOSED', 'Unexpected close of cycle: %s'), basename(__FILE__)));

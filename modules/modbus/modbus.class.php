@@ -31,6 +31,51 @@ class modbus extends module
     }
 
     /**
+     * Load the module dictionary on demand for API/cron contexts.
+     *
+     * @access private
+     */
+    private function loadLanguage()
+    {
+        static $loaded = false;
+        if ($loaded) {
+            return;
+        }
+        $loaded = true;
+        if (!defined('ROOT')) {
+            return;
+        }
+        $lang = defined('SETTINGS_SITE_LANGUAGE') ? strtolower((string)SETTINGS_SITE_LANGUAGE) : '';
+        if ($lang === 'ua') {
+            $lang = 'uk';
+        }
+        $prefix = ROOT . 'languages/' . $this->name . '_';
+        if ($lang !== '' && file_exists($prefix . $lang . '.php')) {
+            include_once($prefix . $lang . '.php');
+        }
+        if (file_exists($prefix . 'default.php')) {
+            include_once($prefix . 'default.php');
+        }
+    }
+
+    /**
+     * Localized module text with English fallback.
+     *
+     * @access public
+     */
+    function t($key, $default = '', $vars = array())
+    {
+        $this->loadLanguage();
+        $name = 'LANG_' . $key;
+        $text = defined($name) ? constant($name) : $default;
+        foreach ($vars as $k => $v) {
+            $text = str_replace('{' . $k . '}', $v, $text);
+        }
+
+        return $text;
+    }
+
+    /**
      * saveParams
      *
      * Saving module parameters
@@ -250,7 +295,7 @@ class modbus extends module
             } elseif ($type == 'FC6') {
                 //FC6 Write single register: always exactly one 16-bit value
                 if ($convert == 'r2f' || $convert == 'r2fs') {
-                    throw new Exception('FC6 writes a single 16-bit register and cannot carry a REAL value, use FC16 instead');
+                    throw new Exception($this->t('MODBUS_ERR_FC6_REAL', 'FC6 writes a single 16-bit register and cannot carry a REAL value, use FC16 instead'));
                 }
                 $value = $this->toRegisterValue(str_replace(',', '.', (string)$rec['DATA']), $multiplier, 'INT');
                 $modbus->writeSingleRegister($rec['DEVICE_ID'], $rec['REQUEST_START'], array($value), array('INT'), false);
@@ -277,12 +322,12 @@ class modbus extends module
                 }
                 $modbus->writeMultipleRegister($rec['DEVICE_ID'], $rec['REQUEST_START'], $data_set, $dataTypes, $swapregs);
             } else {
-                throw new Exception('request type is not supported');
+                throw new Exception($this->t('MODBUS_ERR_UNSUPPORTED_REQUEST', 'request type is not supported'));
             }
 
             if (!$writing_request) {
                 if (!is_array($recData)) {
-                    throw new Exception('no data received');
+                    throw new Exception($this->t('MODBUS_ERR_NO_DATA', 'no data received'));
                 }
                 $rec['DATA_ORIGINAL'] = bin2hex(join(array_map('chr', $recData)));
                 $result = $this->convertResponse($recData, $convert, $multiplier);
@@ -291,7 +336,7 @@ class modbus extends module
                 }
             }
         } catch (Exception $e) {
-            $this->addLog($rec, $type . ' Error: ' . $e->getMessage());
+            $this->addLog($rec, $type . ' ' . $this->t('MODBUS_LOG_ERROR', 'Error:') . ' ' . $e->getMessage());
             $communication_error = true;
         }
 
@@ -300,7 +345,7 @@ class modbus extends module
         }
         if (!$communication_error) {
             if ($writing_request) {
-                $this->addLog($rec, $type . ' sent: ' . $rec['DATA']);
+                $this->addLog($rec, $type . ' ' . $this->t('MODBUS_LOG_SENT', 'sent:') . ' ' . $rec['DATA']);
             } else {
                 if ($result !== '' && $result !== (string)$rec['DATA']) {
                     $this->addLog($rec, $result);
@@ -337,7 +382,7 @@ class modbus extends module
             return implode(',', $recData);
         }
         if (count($recData) % $size) {
-            throw new Exception('selected conversion needs ' . ($size / 2) . ' register(s) per value, got ' . count($recData) . ' byte(s)');
+            throw new Exception($this->t('MODBUS_ERR_CONVERSION_SIZE', 'selected conversion needs {registers} register(s) per value, got {bytes} byte(s)', array('registers' => $size / 2, 'bytes' => count($recData))));
         }
         $values = array();
         foreach (array_chunk($recData, $size) as $bytes) {
@@ -377,10 +422,10 @@ class modbus extends module
     {
         $value = trim((string)$value);
         if ($value === '') {
-            throw new Exception('no value to send');
+            throw new Exception($this->t('MODBUS_ERR_NO_VALUE', 'no value to send'));
         }
         if (!is_numeric($value)) {
-            throw new Exception('value "' . $value . '" is not a number');
+            throw new Exception($this->t('MODBUS_ERR_NOT_NUMBER', 'value "{value}" is not a number', array('value' => $value)));
         }
         $value = (float)$value;
         if ($multiplier) {
@@ -394,7 +439,7 @@ class modbus extends module
         $min = ($dataType == 'DINT') ? -2147483648 : -32768;
         $max = ($dataType == 'DINT') ? 4294967295 : 65535;
         if ($value < $min || $value > $max) {
-            throw new Exception('value ' . $value . ' does not fit ' . ($dataType == 'DINT' ? 'two 16-bit registers' : 'a 16-bit register'));
+            throw new Exception($this->t('MODBUS_ERR_OUT_OF_RANGE', 'value {value} does not fit {target}', array('value' => $value, 'target' => $this->t($dataType == 'DINT' ? 'MODBUS_ERR_TARGET_DINT' : 'MODBUS_ERR_TARGET_INT', $dataType == 'DINT' ? 'two 16-bit registers' : 'a 16-bit register'))));
         }
         return (int)$value;
     }
