@@ -42,6 +42,8 @@ $dictionary = array(
 	'MODBUS_ERR_OUT_OF_RANGE' => 'value {value} does not fit {target}',
 	'MODBUS_ERR_TARGET_DINT' => 'two 16-bit registers',
 	'MODBUS_ERR_TARGET_INT' => 'a 16-bit register',
+	'MODBUS_LOG_CYCLE_START' => 'running',
+	'MODBUS_LOG_CYCLE_CLOSED' => 'Unexpected close of cycle: %s',
 );
 
 foreach ($dictionary as $key => $value) {

@@ -42,6 +42,8 @@ $dictionary = array(
 	'MODBUS_ERR_OUT_OF_RANGE' => 'значение {value} не помещается в {target}',
 	'MODBUS_ERR_TARGET_DINT' => 'два 16-битных регистра',
 	'MODBUS_ERR_TARGET_INT' => 'один 16-битный регистр',
+	'MODBUS_LOG_CYCLE_START' => 'запущен',
+	'MODBUS_LOG_CYCLE_CLOSED' => 'Неожиданное завершение цикла: %s',
 );
 
 foreach ($dictionary as $key => $value) {
