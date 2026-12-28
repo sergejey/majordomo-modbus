@@ -15,6 +15,11 @@ Define('DEF_RESPONSE_CONVERT_OPTIONS', '0=None (bytes array)|hex=None (HEX)|r2f=
 //
 class modbus extends module
 {
+    // devices that did not answer: host:port unit => array('until', 'error')
+    var $offline = array();
+    // devices with a reported failure
+    var $reported = array();
+
     /**
      * modbus
      *
@@ -130,6 +135,7 @@ class modbus extends module
      */
     function admin(&$out)
     {
+        $this->loadLanguage();
         if (isset($this->data_source) && !$_GET['data_source'] && !$_POST['data_source']) {
             $out['SET_DATASOURCE'] = 1;
         }
@@ -142,7 +148,7 @@ class modbus extends module
             }
             if ($this->view_mode == 'poll_device') {
                 $this->poll_device($this->id);
-                $this->redirect("?");
+                $this->redirect(gr('back') == 'edit' ? "?view_mode=edit_modbusdevices&id=" . (int)$this->id : "?");
             }
 
             if ($this->view_mode == 'delete_modbusdevices') {
@@ -230,8 +236,14 @@ class modbus extends module
 
         $recData = null;
         $result = '';
-        $communication_error = false;
+        $error = '';
+        // a device that has just failed to answer is not asked again for a while, so that it does not hold up the others
+        $host_key = $rec['HOST'] . ':' . ($rec['PORT'] ? $rec['PORT'] : 502) . ' unit ' . $rec['DEVICE_ID'];
+        $skipped = (isset($this->offline[$host_key]) && $this->offline[$host_key]['until'] > time());
         try {
+            if ($skipped) {
+                throw new Exception($this->offline[$host_key]['error']);
+            }
             if ($type == 'FC1') {
                 //FC1 Read coils
                 $recData = array_map('intval', $modbus->readCoils($rec['DEVICE_ID'], $rec['REQUEST_START'], $rec['REQUEST_TOTAL']));
@@ -291,16 +303,47 @@ class modbus extends module
                 }
             }
         } catch (Exception $e) {
-            $this->addLog($rec, $type . ' Error: ' . $e->getMessage());
-            $communication_error = true;
+            $error = $e->getMessage();
+            // no answer at all (not a Modbus exception code)
+            if (!$skipped && preg_match('/^(socket_|Watchdog|Connection closed)/', $error)) {
+                $this->offline[$host_key] = array('until' => time() + 30, 'error' => $error);
+            }
         }
 
-        if ($communication_error || $writing_request) {
+        $upd = array('ID' => $rec['ID']);
+        if ($error !== '' || $writing_request) {
             $rec['DATA_ORIGINAL'] = '';
         }
-        if (!$communication_error) {
+        if ($error !== '') {
+            $this->addLog($rec, $type . ' Error: ' . $error);
+            $rec['STATUS'] = 2;
+            $rec['ERRORS'] = (int)$rec['ERRORS'] + 1;
+            $rec['LAST_ERROR'] = substr($error, 0, 255);
+            if ($rec['ERRORS'] == 3 && empty($this->reported[$host_key])) {
+                // one report per device and failure series, not one per record
+                $this->reported[$host_key] = 1;
+                registerError('modbus', $rec['TITLE'] . ' (' . $host_key . '): ' . $error);
+            }
+            if ($rec['ERRORS'] >= 3 && $rec['POLLPERIOD'] > 0 && $rec['POLLPERIOD'] < 60) {
+                // a failing record is polled once a minute at most
+                $upd['CHECK_NEXT'] = date('Y-m-d H:i:s', time() + 60);
+            }
+        } else {
+            unset($this->reported[$host_key]);
+            $rec['STATUS'] = 1;
+            $rec['ERRORS'] = 0;
+            $rec['LAST_ERROR'] = '';
+            $rec['LAST_SUCCESS'] = date('Y-m-d H:i:s');
             if ($writing_request) {
                 $this->addLog($rec, $type . ' sent: ' . $rec['DATA']);
+                // the device has acknowledged the write: confirm the command for "delivery confirmation" of simple devices
+                $confirmation = DIR_MODULES . 'devices/delivery_confirmation_check.php';
+                if ($linked && getGlobal($rec['LINKED_OBJECT'] . '.isConfirmationRequired') && file_exists($confirmation)) {
+                    require_once($confirmation);
+                    if (function_exists('devicesConfirmationDelivered')) {
+                        devicesConfirmationDelivered($rec['LINKED_OBJECT'], $rec['LINKED_PROPERTY'], $rec['DATA'], $this->name);
+                    }
+                }
             } else {
                 if ($result !== '' && $result !== (string)$rec['DATA']) {
                     $this->addLog($rec, $result);
@@ -309,13 +352,12 @@ class modbus extends module
             }
         }
 
-        $upd = array('ID' => $rec['ID']);
-        foreach (array('DATA', 'DATA_ORIGINAL', 'LOG') as $field) {
+        foreach (array('DATA', 'DATA_ORIGINAL', 'LOG', 'STATUS', 'ERRORS', 'LAST_ERROR', 'LAST_SUCCESS') as $field) {
             $upd[$field] = $rec[$field];
         }
         SQLUpdate('modbusdevices', $upd);
 
-        if ($linked && !$writing_request && !$communication_error) {
+        if ($linked && !$writing_request && $error === '') {
             setGlobal($rec['LINKED_OBJECT'] . '.' . $rec['LINKED_PROPERTY'], $rec['DATA'], array($this->name => '0'), $this->name);
         }
     }
@@ -352,6 +394,77 @@ class modbus extends module
             $values[] = $multiplier ? round($value * $multiplier, 4) : $value;
         }
         return implode(',', $values);
+    }
+
+    /**
+     * Loads module strings (LANG_MODBUS_*)
+     *
+     * @access public
+     */
+    function loadLanguage()
+    {
+        $languages = array('default');
+        if (defined('SETTINGS_SITE_LANGUAGE')) {
+            array_unshift($languages, SETTINGS_SITE_LANGUAGE);
+        }
+        foreach ($languages as $language) {
+            if (file_exists(ROOT . 'languages/' . $this->name . '_' . $language . '.php')) {
+                include_once(ROOT . 'languages/' . $this->name . '_' . $language . '.php');
+            }
+        }
+    }
+
+    /**
+     * "5 min ago" for a database datetime
+     *
+     * @access public
+     */
+    function timeAgo($datetime)
+    {
+        $time = $datetime ? strtotime($datetime) : 0;
+        if ($time <= 0) {
+            return '';
+        }
+        $passed = max(0, time() - $time);
+        if ($passed < 90) {
+            return sprintf(LANG_MODBUS_AGO_S, $passed);
+        } elseif ($passed < 5400) {
+            return sprintf(LANG_MODBUS_AGO_M, round($passed / 60));
+        } elseif ($passed < 129600) {
+            return sprintf(LANG_MODBUS_AGO_H, round($passed / 3600));
+        }
+        return sprintf(LANG_MODBUS_AGO_D, round($passed / 86400));
+    }
+
+    /**
+     * Fills template fields describing the link state of a record
+     *
+     * @access public
+     */
+    function describeStatus(&$rec)
+    {
+        $rec['CHECKED_AGO'] = $this->timeAgo($rec['CHECK_LATEST']);
+        if ($rec['STATUS'] == 2) {
+            $rec['STATUS_CLASS'] = 'danger';
+            $rec['STATUS_TITLE'] = LANG_MODBUS_STATUS_ERROR;
+            $success = $this->timeAgo($rec['LAST_SUCCESS']);
+            $rec['STATUS_NOTE'] = $success ? LANG_MODBUS_NO_ANSWER_SINCE . ' ' . $rec['LAST_SUCCESS'] : LANG_MODBUS_NEVER_ANSWERED;
+        } elseif ($rec['STATUS'] == 1) {
+            $rec['STATUS_CLASS'] = 'success';
+            $rec['STATUS_TITLE'] = LANG_MODBUS_STATUS_OK;
+            $rec['STATUS_NOTE'] = '';
+        } else {
+            $rec['STATUS_CLASS'] = 'default';
+            $rec['STATUS_TITLE'] = LANG_MODBUS_STATUS_NONE;
+            $rec['STATUS_NOTE'] = '';
+        }
+        // matches the option title as well
+        $writing = preg_match('/^FC(5|6|15|16)\b/', $rec['REQUEST_TYPE']);
+        if ($rec['POLLPERIOD'] > 0) {
+            $rec['PERIOD_TITLE'] = (int)$rec['POLLPERIOD'] . ' ' . LANG_MODBUS_SEC;
+        } else {
+            $rec['PERIOD_TITLE'] = ($writing && $rec['LINKED_OBJECT'] && $rec['LINKED_PROPERTY']) ? LANG_MODBUS_PERIOD_ON_CHANGE : LANG_MODBUS_PERIOD_MANUAL;
+        }
     }
 
     /**
@@ -530,6 +643,10 @@ class modbus extends module
  modbusdevices: LINKED_OBJECT varchar(255) NOT NULL DEFAULT ''
  modbusdevices: LINKED_PROPERTY varchar(255) NOT NULL DEFAULT ''
  modbusdevices: LOG text
+ modbusdevices: STATUS int(3) NOT NULL DEFAULT '0'
+ modbusdevices: ERRORS int(10) NOT NULL DEFAULT '0'
+ modbusdevices: LAST_ERROR varchar(255) NOT NULL DEFAULT ''
+ modbusdevices: LAST_SUCCESS datetime
 EOD;
         parent::dbInstall($data);
     }

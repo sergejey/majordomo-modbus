@@ -91,8 +91,11 @@ if ($this->mode == 'update') {
     global $response_convert;
     $rec['RESPONSE_CONVERT'] = ($response_convert == '') ? '0' : $response_convert;
     //updating 'DATA' (text)
+    // read requests keep the value received from the device
     global $data;
-    $rec['DATA'] = $data;
+    if (in_array($rec['REQUEST_TYPE'], array('FC5', 'FC6', 'FC15', 'FC16'))) {
+        $rec['DATA'] = $data;
+    }
 
     // decimal comma is accepted, anything but a number is an error
     $rec['MULTIPLIER'] = str_replace(',', '.', trim((string)gr('multiplier')));
@@ -140,8 +143,9 @@ if ($this->mode == 'update') {
             addLinkedProperty($rec['LINKED_OBJECT'], $rec['LINKED_PROPERTY'], $this->name);
         }
 
+        // stay on the form to show the result of the request
         $this->poll_device($rec['ID']);
-        $this->redirect("?");
+        $this->redirect("?view_mode=" . $this->view_mode . "&id=" . $rec['ID'] . "&ok=1");
 
     } else {
         $out['ERR'] = 1;
@@ -187,56 +191,28 @@ for ($i = 0; $i < count($out['RESPONSE_CONVERT_OPTIONS']); $i++) {
         $rec['RESPONSE_CONVERT'] = $out['RESPONSE_CONVERT_OPTIONS'][$i]['TITLE'];
     }
 }
-if ($rec['CHECK_LATEST'] != '') {
-    $tmp = explode(' ', $rec['CHECK_LATEST']);
-    $out['CHECK_LATEST_DATE'] = fromDBDate($tmp[0]);
-    $tmp2 = explode(':', $tmp[1]);
-    $check_latest_hours = $tmp2[0];
-    $check_latest_minutes = $tmp2[1];
+if (!empty($rec['ID'])) {
+    $this->describeStatus($rec);
 }
-for ($i = 0; $i < 60; $i++) {
-    $title = $i;
-    if ($i < 10) $title = "0$i";
-    if ($title == $check_latest_minutes) {
-        $out['CHECK_LATEST_MINUTES'][] = array('TITLE' => $title, 'SELECTED' => 1);
-    } else {
-        $out['CHECK_LATEST_MINUTES'][] = array('TITLE' => $title);
+if (gr('ok')) {
+    $out['OK'] = 1;
+}
+
+// log lines as table rows
+$out['LOG_ROWS'] = array();
+foreach (explode("\n", isset($rec['LOG']) ? (string)$rec['LOG'] : '') as $line) {
+    if (trim($line) === '') {
+        continue;
     }
-}
-for ($i = 0; $i < 24; $i++) {
-    $title = $i;
-    if ($i < 10) $title = "0$i";
-    if ($title == $check_latest_hours) {
-        $out['CHECK_LATEST_HOURS'][] = array('TITLE' => $title, 'SELECTED' => 1);
-    } else {
-        $out['CHECK_LATEST_HOURS'][] = array('TITLE' => $title);
+    $row = array('TIME' => '', 'TEXT' => $line);
+    if (preg_match('/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.*)$/s', $line, $m)) {
+        $row = array('TIME' => $m[1], 'TEXT' => $m[2]);
     }
+    $row['IS_ERROR'] = (int)preg_match('/^FC\d+ Error/', $row['TEXT']);
+    $row['TEXT'] = htmlspecialchars($row['TEXT']);
+    $out['LOG_ROWS'][] = $row;
 }
-if ($rec['CHECK_NEXT'] != '') {
-    $tmp = explode(' ', $rec['CHECK_NEXT']);
-    $out['CHECK_NEXT_DATE'] = fromDBDate($tmp[0]);
-    $tmp2 = explode(':', $tmp[1]);
-    $check_next_hours = $tmp2[0];
-    $check_next_minutes = $tmp2[1];
-}
-for ($i = 0; $i < 60; $i++) {
-    $title = $i;
-    if ($i < 10) $title = "0$i";
-    if ($title == $check_next_minutes) {
-        $out['CHECK_NEXT_MINUTES'][] = array('TITLE' => $title, 'SELECTED' => 1);
-    } else {
-        $out['CHECK_NEXT_MINUTES'][] = array('TITLE' => $title);
-    }
-}
-for ($i = 0; $i < 24; $i++) {
-    $title = $i;
-    if ($i < 10) $title = "0$i";
-    if ($title == $check_next_hours) {
-        $out['CHECK_NEXT_HOURS'][] = array('TITLE' => $title, 'SELECTED' => 1);
-    } else {
-        $out['CHECK_NEXT_HOURS'][] = array('TITLE' => $title);
-    }
-}
+
 if (is_array($rec)) {
     foreach ($rec as $k => $v) {
         if (!is_array($v)) {
@@ -245,6 +221,4 @@ if (is_array($rec)) {
     }
 }
 outHash($rec, $out);
-
-$out['LOG'] = nl2br($out['LOG']);
 
