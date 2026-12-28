@@ -12,7 +12,7 @@ if (gr('copy')) {
     unset($rec['LOG']);
     unset($rec['DATA']);
     unset($rec['DATA_ORIGINAL']);
-    $rec['TITLE'] .= ' copy';
+    $rec['TITLE'] .= ' ' . $this->t('MODBUS_COPY_SUFFIX', 'copy');
 } elseif (gr('id')) {
     $rec = SQLSelectOne("SELECT * FROM $table_name WHERE ID='" . (int)$id . "'");
 }
@@ -157,6 +157,7 @@ foreach ($tmp as $v) {
         $value = $v;
         $title = $v;
     }
+    $title = $this->t('MODBUS_REQUEST_' . $value, $title);
     $out['REQUEST_TYPE_OPTIONS'][] = array('VALUE' => $value, 'TITLE' => $title);
     $request_type_opt[$value] = $title;
 }
@@ -168,6 +169,19 @@ for ($i = 0; $i < count($out['REQUEST_TYPE_OPTIONS']); $i++) {
     }
 }
 //options for 'RESPONSE_CONVERT' (select)
+$convert_lang_keys = array(
+    '0' => 'MODBUS_CONVERT_NONE',
+    'hex' => 'MODBUS_CONVERT_HEX',
+    'r2f' => 'MODBUS_CONVERT_R2F',
+    'r2fs' => 'MODBUS_CONVERT_R2FS',
+    'd2i' => 'MODBUS_CONVERT_D2I',
+    'd2is' => 'MODBUS_CONVERT_D2IS',
+    'dw2i' => 'MODBUS_CONVERT_DW2I',
+    'dw2is' => 'MODBUS_CONVERT_DW2IS',
+    'i2i' => 'MODBUS_CONVERT_I2I',
+    'w2i' => 'MODBUS_CONVERT_W2I',
+    's' => 'MODBUS_CONVERT_STRING'
+);
 $tmp = explode('|', DEF_RESPONSE_CONVERT_OPTIONS);
 foreach ($tmp as $v) {
     if (preg_match('/(.+)=(.+)/', $v, $matches)) {
@@ -176,6 +190,9 @@ foreach ($tmp as $v) {
     } else {
         $value = $v;
         $title = $v;
+    }
+    if (isset($convert_lang_keys[$value])) {
+        $title = $this->t($convert_lang_keys[$value], $title);
     }
     $out['RESPONSE_CONVERT_OPTIONS'][] = array('VALUE' => $value, 'TITLE' => $title);
     $response_convert_opt[$value] = $title;
